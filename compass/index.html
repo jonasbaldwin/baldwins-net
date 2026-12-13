@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compass Bearing Lines</title>
+<style>
+  body { font: 14px -apple-system, system-ui, sans-serif; margin: 20px; display: flex; gap: 24px; flex-wrap: wrap; }
+  .panel { width: 320px; display: flex; flex-direction: column; gap: 10px; }
+  textarea { width: 100%; height: 260px; font: 13px ui-monospace, monospace; }
+  label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  input[type=number] { width: 80px; }
+  button { padding: 8px; font-size: 14px; }
+  .hint { color: #666; font-size: 12px; }
+  #out svg { border: 1px solid #ddd; max-width: 80vmin; height: auto; touch-action: none; }
+  #out text[data-key] { cursor: move; user-select: none; -webkit-user-select: none; }
+  #help { max-width: 560px; line-height: 1.45; border: 1px solid #ccc; border-radius: 8px; padding: 20px 24px; }
+  #help h2 { margin-top: 0; } #help h3 { margin: 18px 0 6px; }
+  #help ol, #help ul { padding-left: 20px; margin: 6px 0; }
+  #help::backdrop { background: rgba(0,0,0,.35); }
+  /* Print only the compass, as large as the page allows. */
+  @media print {
+    @page { margin: 12mm; }
+    body { display: block; margin: 0; }
+    .panel, #help { display: none !important; }
+    #out svg { border: none; width: 100%; max-width: 100%; max-height: 100vh; }
+  }
+</style>
+</head>
+<body>
+<div class="panel">
+  <button id="helpBtn" type="button">Instructions</button>
+  <details id="gps" open>
+    <summary><strong>From GPS coordinates (optional)</strong></summary>
+    <div class="hint">Decimal degrees, e.g. <code>40.7128, -74.0060</code> (south and west are negative). Editing these rewrites the bearings list below.</div>
+    <label>Origin <input id="origin" type="text" placeholder="lat, long" style="width:200px"></label>
+    <div class="hint">One line per location: <code>Name, lat, long</code></div>
+    <textarea id="coords" style="height:140px" placeholder="Eiffel Tower, 48.8584, 2.2945"></textarea>
+  </details>
+  <strong>Bearings: <code>Label, bearing</code></strong>
+  <div class="hint">Bearing = compass degrees, clockwise from North (0 = N, 90 = E, 180 = S, 270 = W). Decimals OK. Optional 3rd value = line length 0–1 (default 1).</div>
+  <textarea id="data">Lighthouse, 15
+Harbor, 72.5
+Old Mill, 140
+Church, 205, 0.7
+Summit, 310</textarea>
+  <label>Image size (px) <input id="size" type="number" value="1000" min="200" step="100"></label>
+  <label>Line width <input id="lw" type="number" value="4" min="1"></label>
+  <label>Different color per line <input id="perLine" type="checkbox" checked></label>
+  <label id="lcRow">Line color <input id="lc" type="color" value="#c0392b"></label>
+  <div id="colorList" style="display:flex; flex-direction:column; gap:4px"></div>
+  <label>Show compass ring &amp; ticks <input id="ring" type="checkbox" checked></label>
+  <label>Show N/E/S/W <input id="card" type="checkbox" checked></label>
+  <label>Show degrees in labels <input id="deg" type="checkbox"></label>
+  <label>Transparent background <input id="transp" type="checkbox" checked></label>
+  <label>Connector for moved labels <input id="leader" type="checkbox" checked></label>
+  <div class="hint">Drag a label in the preview to move it; its line stays put. Your list and label positions are remembered in this browser.</div>
+  <button id="resetBtn">Reset label positions</button>
+  <button id="svgBtn">Download SVG (open in Pixelmator)</button>
+  <button id="pngBtn">Download PNG</button>
+  <button id="printBtn" type="button">Print compass</button>
+  <div id="err" style="color:#c00"></div>
+</div>
+<div id="out"></div>
+
+<dialog id="help">
+  <h2>Instructions</h2>
+
+  <h3>Get a location's coordinates from Google Maps</h3>
+  <p><strong>On a computer:</strong></p>
+  <ol>
+    <li>Open <a href="https://maps.google.com" target="_blank" rel="noopener">maps.google.com</a> and find the place.</li>
+    <li>Right-click the exact spot on the map.</li>
+    <li>The first line of the menu shows the coordinates, like <code>48.85837, 2.29448</code>. Click it to copy them.</li>
+  </ol>
+  <p><strong>On a phone (Google Maps app):</strong></p>
+  <ol>
+    <li>Touch and hold the spot on the map until a red pin drops. Pick a spot without a place label.</li>
+    <li>The coordinates appear in the search box at the top, or in the panel at the bottom. Tap them to copy.</li>
+  </ol>
+  <p>The first number is latitude and the second is longitude. Paste them as they are; this tool understands that format.</p>
+
+  <h3>Use this tool</h3>
+  <ol>
+    <li><strong>Choose your input.</strong> Either type compass bearings directly, or use GPS coordinates:
+      <ul>
+        <li><strong>GPS:</strong> paste the center point (where you're standing) into <em>Origin</em>.
+          In the box below it, add one location per line: <code>Name, lat, long</code>, e.g. <code>Eiffel Tower, 48.85837, 2.29448</code>.
+          The bearings list fills in automatically.</li>
+        <li><strong>Bearings:</strong> one per line: <code>Name, degrees</code>. 0 = North, 90 = East, 180 = South, 270 = West.
+          If you edit the GPS boxes later, they overwrite this list.</li>
+      </ul>
+    </li>
+    <li><strong>Colors:</strong> each line gets its own color. Use the color pickers to change one, or untick <em>Different color per line</em> for a single color.</li>
+    <li><strong>Overlapping labels:</strong> drag a label in the preview to move it. The line stays put, and a dashed connector shows which line the label belongs to.</li>
+    <li><strong>Save it:</strong> <em>Download SVG</em> opens cleanly in Pixelmator and stays sharp at any size. <em>Download PNG</em> gives a regular image. <em>Print compass</em> (or ⌘P) prints only the compass.</li>
+  </ol>
+  <p class="hint">Bearings are true north, measured along the shortest path over the Earth's surface. Your list, label positions and colors are remembered in this browser.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const STORE = 'compass-bearing-lines';
+let offsets = {}, colors = {}; // colors: picked color per label; survives regenerating bearings from GPS
+const PALETTE = ['#d62728', '#1f77b4', '#2ca02c', '#ff7f0e', '#9467bd', '#8c564b', '#e377c2', '#17becf', '#7f7f7f', '#bcbd22'];
+try {
+  const saved = JSON.parse(localStorage.getItem(STORE));
+  if (saved) {
+    $('data').value = saved.data; offsets = saved.offsets || {}; colors = saved.colors || {};
+    $('perLine').checked = saved.perLine ?? true;
+    $('origin').value = saved.origin || ''; $('coords').value = saved.coords || '';
+  }
+} catch {}
+
+// Initial great-circle bearing from (lat1, lon1) to (lat2, lon2), degrees clockwise from true North.
+function bearingTo(lat1, lon1, lat2, lon2) {
+  const r = Math.PI / 180, p1 = lat1 * r, p2 = lat2 * r, dl = (lon2 - lon1) * r;
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+const validLatLon = (lat, lon) => isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+
+// Rewrites the bearings box from the origin + coordinates boxes. Returns error messages.
+function coordsToBearings() {
+  const errs = [];
+  if (!$('coords').value.trim()) return errs;
+  const o = $('origin').value.split(/[,\s]+/).filter(Boolean).map(Number);
+  if (o.length !== 2 || !validLatLon(o[0], o[1])) return ['Origin: enter "lat, long" in decimal degrees'];
+  const out = [];
+  $('coords').value.split('\n').forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    const f = line.split(/[,\t;]/).map(s => s.trim());
+    const lat = parseFloat(f[f.length - 2]), lon = parseFloat(f[f.length - 1]);
+    const name = f.slice(0, -2).join(' ').trim(); // last two fields are lat/long; names may contain commas
+    if (!validLatLon(lat, lon)) {
+      if (!(i === 0 && /lat/i.test(line))) errs.push(`Coordinates line ${i + 1}: can't read "${line}"`); // skip a header row
+      return;
+    }
+    out.push(`${name}, ${Math.round(bearingTo(o[0], o[1], lat, lon) * 10) / 10}`);
+  });
+  $('data').value = out.join('\n');
+  return errs;
+}
+let coordErrs = [];
+
+// Compass bearing (clockwise from North) -> point on screen (y grows downward).
+function pt(cx, cy, r, bearing) {
+  const a = bearing * Math.PI / 180;
+  return [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+}
+
+function build() {
+  const S = +$('size').value || 1000, c = S / 2, R = S * 0.36;
+  const lw = +$('lw').value || 4, oneCol = $('lc').value, fs = Math.round(S * 0.022);
+  const perLine = $('perLine').checked;
+  const errs = [], parts = [], swatches = [];
+
+  if (!$('transp').checked) parts.push(`<rect width="${S}" height="${S}" fill="#fff"/>`);
+  if ($('ring').checked) {
+    parts.push(`<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#333" stroke-width="${Math.max(1, lw / 2)}"/>`);
+    for (let d = 0; d < 360; d += 5) {
+      const len = d % 90 === 0 ? 0.08 : d % 30 === 0 ? 0.05 : 0.025;
+      const [x1, y1] = pt(c, c, R, d), [x2, y2] = pt(c, c, R * (1 - len), d);
+      parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#333" stroke-width="${d % 30 ? 1 : 2}"/>`);
+    }
+  }
+  if ($('card').checked) {
+    [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([t, d]) => {
+      const [x, y] = pt(c, c, R * 1.09, d);
+      parts.push(`<text x="${x}" y="${y}" font-size="${fs * 1.4}" font-weight="700" text-anchor="middle" dominant-baseline="central" fill="#333">${t}</text>`);
+    });
+  }
+
+  $('data').value.split('\n').forEach((raw, i) => {
+    const line = raw.trim();
+    if (!line) return;
+    const f = line.split(/[,\t;]/).map(s => s.trim());
+    const label = f.length > 1 ? f[0] : '';
+    const b = parseFloat(f.length > 1 ? f[1] : f[0]);
+    const len = f[2] !== undefined && f[2] !== '' ? parseFloat(f[2]) : 1;
+    if (!isFinite(b) || !isFinite(len)) { errs.push(`Line ${i + 1}: can't read "${line}"`); return; }
+    const ckey = label || `Line ${i + 1}`;
+    const col = perLine ? (colors[ckey] || PALETTE[swatches.length % PALETTE.length]) : oneCol;
+    swatches.push([ckey, col]);
+    const [x, y] = pt(c, c, R * len, b);
+    parts.push(`<line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="${col}" stroke-width="${lw}" stroke-linecap="round"/>`);
+    const text = label + ($('deg').checked ? ` (${b}°)` : '');
+    if (text) {
+      const key = `${label}|${b}`;
+      // Offsets are stored as a fraction of image size so they survive size changes.
+      const [ox, oy] = (offsets[key] || [0, 0]).map(v => v * S);
+      const [tx, ty] = pt(c, c, R * len + fs * 0.8, b);
+      const s = Math.sin(b * Math.PI / 180);
+      const anchor = Math.abs(s) < 0.2 ? 'middle' : s > 0 ? 'start' : 'end';
+      if ($('leader').checked && Math.hypot(ox, oy) > fs) {
+        parts.push(`<line x1="${x}" y1="${y}" x2="${tx + ox}" y2="${ty + oy}" stroke="${col}" stroke-width="${Math.max(1, lw / 3)}" stroke-dasharray="${lw * 1.5} ${lw}" opacity="0.6"/>`);
+      }
+      parts.push(`<text data-key="${esc(key)}" x="${tx + ox}" y="${ty + oy}" font-size="${fs}" text-anchor="${anchor}" dominant-baseline="central" fill="${col}">${esc(text)}</text>`);
+    }
+  });
+  parts.push(`<circle cx="${c}" cy="${c}" r="${lw * 1.5}" fill="#333"/>`);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" font-family="Helvetica, Arial, sans-serif">${parts.join('')}</svg>`;
+  $('out').innerHTML = svg;
+  $('err').textContent = coordErrs.concat(errs).join(' · ');
+  renderColorList(perLine ? swatches : []);
+  $('lcRow').style.display = perLine ? 'none' : '';
+  localStorage.setItem(STORE, JSON.stringify({ data: $('data').value, offsets, colors, perLine,
+    origin: $('origin').value, coords: $('coords').value }));
+  return svg;
+}
+
+// Per-line color pickers. Re-rendered only when the lines change, so an open picker isn't destroyed mid-use.
+let colorSig = null;
+function renderColorList(swatches) {
+  const sig = JSON.stringify(swatches.map(s => s[0])); // names only: picking a color must not rebuild the list
+  if (sig === colorSig) return;
+  colorSig = sig;
+  $('colorList').innerHTML = swatches.map(([k, c]) =>
+    `<label>${esc(k)} <input type="color" data-ckey="${esc(k)}" value="${c}"></label>`).join('') +
+    (swatches.length ? '<button id="resetColors" type="button">Reset colors</button>' : '');
+}
+$('colorList').addEventListener('input', e => {
+  const k = e.target.getAttribute('data-ckey');
+  if (k) { colors[k] = e.target.value; build(); }
+});
+$('colorList').addEventListener('click', e => {
+  if (e.target.id === 'resetColors') { colors = {}; colorSig = null; build(); }
+});
+
+// --- Label dragging: moves only the label, stored as an offset from its default spot.
+let drag = null;
+$('out').addEventListener('pointerdown', e => {
+  const t = e.target.closest('text[data-key]');
+  if (!t) return;
+  e.preventDefault();
+  const svg = $('out').querySelector('svg');
+  const key = t.getAttribute('data-key');
+  drag = { key, x: e.clientX, y: e.clientY, start: offsets[key] || [0, 0],
+           perPx: 1 / svg.getBoundingClientRect().width }; // screen px -> fraction of image
+});
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  offsets[drag.key] = [drag.start[0] + (e.clientX - drag.x) * drag.perPx,
+                       drag.start[1] + (e.clientY - drag.y) * drag.perPx];
+  build();
+});
+window.addEventListener('pointerup', () => { drag = null; });
+$('resetBtn').onclick = () => { offsets = {}; build(); };
+
+function download(blob, name) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('svgBtn').onclick = () => download(new Blob([build()], { type: 'image/svg+xml' }), 'compass.svg');
+$('helpBtn').onclick = () => $('help').showModal();
+$('help').addEventListener('click', e => { // click the backdrop (outside the box) to close
+  const r = $('help').getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) $('help').close();
+});
+$('printBtn').onclick = () => window.print();
+$('pngBtn').onclick = () => {
+  const svg = build(), S = +$('size').value || 1000, img = new Image();
+  img.onload = () => {
+    const cv = Object.assign(document.createElement('canvas'), { width: S, height: S });
+    cv.getContext('2d').drawImage(img, 0, 0);
+    cv.toBlob(b => download(b, 'compass.png'));
+  };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+};
+document.querySelectorAll('input, textarea').forEach(el => el.addEventListener('input', () => {
+  if (el.id === 'origin' || el.id === 'coords') coordErrs = coordsToBearings();
+  else if (el.id === 'data') coordErrs = []; // hand edits to bearings: stale coordinate errors no longer apply
+  build();
+}));
+build();
+</script>
+</body>
+</html>
